@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Knox Assembly Planner</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <script src="https://unpkg.com/firebase@9.23.0/compat/app.js"></script>
+  <script src="https://unpkg.com/firebase@9.23.0/compat/database.js"></script>
+  <style>body{margin:0;padding:0;}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+// ─── FIREBASE SETUP ───────────────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyAFtNpmSxAC9aHMzPR0S1tlo1-XEwJwdXM",
+  authDomain: "student-assemblies-6f6cf.firebaseapp.com",
+  databaseURL: "https://student-assemblies-6f6cf-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "student-assemblies-6f6cf",
+  storageBucket: "student-assemblies-6f6cf.firebasestorage.app",
+  messagingSenderId: "1041121933393",
+  appId: "1:1041121933393:web:c31d6b536a4f8157376070"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ─── PASSWORDS — change these to whatever you like ────────────────
+const ADMIN_PASSWORD = "knox2026";      // Full planner access (Harry & Shafin)
+const VIEWER_PASSWORD = "knoxview";    // Read-only (deputy headmasters)
+
+// ─── PALETTE ──────────────────────────────────────────────────────
+const C = {
+  bg:'#f7f7f5', bgCard:'#ffffff', bgSoft:'#f2f2f0',
+  border:'#e6e6e3', header:'#212121', headerText:'#ffffff',
+  accent:'#2e5fa3', accentBg:'#eef2f9',
+  text:'#1a1a1a', textMid:'#4a4a4a', textMuted:'#909090',
+  red:'#c0392b', redBg:'#fdf0ee', green:'#27876a', greenBg:'#eef7f3',
+  shadow:'0 1px 8px rgba(0,0,0,0.05)', shadowMd:'0 4px 20px rgba(0,0,0,0.09)',
+};
+
+// ─── PLTs ─────────────────────────────────────────────────────────
+const PLTS = [
+  {id:'social_justice',    name:'Social Justice',       emoji:'⚖️',  color:'#b94040', bg:'#fdf2f2'},
+  {id:'wellbeing',         name:'Wellbeing',            emoji:'💚',  color:'#27876a', bg:'#eef7f3'},
+  {id:'academic',          name:'Academic',             emoji:'📚',  color:'#2e5fa3', bg:'#eef2f9'},
+  {id:'sport',             name:'Sport',                emoji:'⚽',  color:'#256b4a', bg:'#edf7f2'},
+  {id:'community',         name:'Community',            emoji:'🤝',  color:'#6b4fa3', bg:'#f2eefb'},
+  {id:'co_curricular',     name:'Co-Curricular',        emoji:'🎭',  color:'#a34f8e', bg:'#fbeef7'},
+  {id:'faith_spirituality',name:'Faith & Spirituality', emoji:'✝️',  color:'#7a5230', bg:'#f7f2ec'},
+  {id:'boarding',          name:'Boarding',             emoji:'🏠',  color:'#3d6e7e', bg:'#edf4f7'},
+  {id:'house',             name:'House',                emoji:'🏆',  color:'#a37828', bg:'#f7f2e8'},
+];
+const OTHER_CATS = [
+  {id:'staff',        name:'Staff',         emoji:'👔', color:'#4a5568', bg:'#f0f2f5'},
+  {id:'captains',     name:'Captains',      emoji:'🎖️', color:'#7a6020', bg:'#f7f3e8'},
+  {id:'speech',       name:'Speech',        emoji:'🎤', color:'#5b4c8a', bg:'#f2eefb'},
+  {id:'game',         name:'Game',          emoji:'🎮', color:'#c05c20', bg:'#fdf2ea'},
+  {id:'entertainment',name:'Entertainment', emoji:'🎉', color:'#a0305a', bg:'#fdeef4'},
+  {id:'announcement', name:'Announcement',  emoji:'📢', color:'#2e5fa3', bg:'#eef2f9'},
+  {id:'charity',      name:'Charity',       emoji:'❤️', color:'#c0392b', bg:'#fdf0ee'},
+  {id:'other',        name:'Other',         emoji:'✨', color:'#6a7a8a', bg:'#f0f3f6'},
+];
+const ALL_CATS = [...PLTS, ...OTHER_CATS];
+const getCat = id => ALL_CATS.find(c => c.id === id) || OTHER_CATS[7];
+
+// ─── PLT SUGGESTIONS ──────────────────────────────────────────────
+const PLT_SUGGESTIONS = {
+  social_justice:[
+    {name:'Hot Takes: School Rules Edition',dur:10,desc:'Students submit anonymous hot takes on school policies. Top 5 read out, year group votes agree/disagree via hands.'},
+    {name:'"Change One Rule" Challenge',dur:8,desc:'Each house nominates one school rule to change. Year group debates and votes on the best pitch.'},
+    {name:'Fact or Fiction: Social Issues Quiz',dur:10,desc:'Fast-paced true/false quiz on surprising global facts about inequality, poverty and justice.'},
+    {name:'60-Second Charity Pitch',dur:8,desc:'3 students each have 60 seconds to convince the year group to support their chosen charity. Year group votes.'},
+    {name:'Speed Debate: Controversial Topics',dur:12,desc:'Quick-fire 2v2 debates on topics like social media, school uniforms, sport vs academia. Crowd judges.'},
+    {name:'Newspaper Front Page Challenge',dur:7,desc:'Each house creates a fictional front page headline about the school. Funniest and most impactful wins.'},
+  ],
+  wellbeing:[
+    {name:'Box Breathing Reset',dur:4,desc:'2 minutes of guided box breathing - short, sharp, and actually effective. No fluff.'},
+    {name:'"Check In" Show of Hands',dur:5,desc:'Anonymous wellbeing pulse check. Raises awareness without singling anyone out.'},
+    {name:'Sleep Score Challenge',dur:6,desc:'Quick quiz on sleep hygiene myths. Students text in answers. Winner gets house points.'},
+    {name:'Phone-Free Challenge Launch',dur:5,desc:'Announce a week-long no-phone-at-lunch challenge. Leaderboard tracks which form class lasts longest.'},
+    {name:'The Compliment Relay',dur:7,desc:'Each row passes a compliment to the person next to them. Unexpectedly wholesome and effective.'},
+    {name:'Stress Pressure Valve',dur:6,desc:'Anonymous submissions on exam stress - top responses read out, followed by practical strategies.'},
+    {name:'"1% Better" Challenge',dur:5,desc:'Each student writes one tiny habit to improve this week. Form tutors collect and follow up.'},
+  ],
+  academic:[
+    {name:'Kahoot: Would You Rather - School Edition',dur:10,desc:'Hilarious school-themed would you rather questions mixed with real general knowledge. Everyone plays.'},
+    {name:'Trivia Blitz',dur:12,desc:'4 rounds, 5 questions each. Sport, pop culture, history, school knowledge. Houses compete live.'},
+    {name:'30-Second Expert',dur:8,desc:'Students volunteer to explain any topic in 30 seconds. Panel of teachers rates clarity and confidence.'},
+    {name:'"What Do You Actually Want to Do?" Panel',dur:10,desc:'5 seniors share their real career goals and subject regrets - more honest than a formal careers talk.'},
+    {name:'Myth Busting: University Edition',dur:8,desc:'Debunk common myths about HSC, ATARs and university. Students vote true/false via paper or hands.'},
+    {name:'AI vs Brain Challenge',dur:10,desc:'Students answer a question, then AI answers the same question. Who does better?'},
+  ],
+  sport:[
+    {name:'Kill (Basketball)',dur:10,desc:'Classic elimination basketball. Last man standing wins house points. Always a crowd favourite.'},
+    {name:'Penalty Shootout: Staff vs Students',dur:10,desc:'Teachers vs elected student reps. Goalkeeper rotates. Crowd goes wild every time.'},
+    {name:'100m Sprint Bracket',dur:12,desc:'Four fastest volunteers from each house. Single elimination bracket run live on the oval.'},
+    {name:'Sports Highlights Reel',dur:5,desc:'Best moments from the week fixtures. Commentary and crowd reactions.'},
+    {name:'Sports Captain Predictions',dur:6,desc:'This week captains predict results for all fixtures. Year group rates their confidence.'},
+    {name:'House Fitness Challenge',dur:8,desc:'One rep from each house. Plank hold, wall sit or push-up contest. Crowd counts.'},
+    {name:'"Who is the Athlete?" Guess Game',dur:7,desc:'Show baby/childhood photos of teacher-athletes. Students guess who it is.'},
+  ],
+  community:[
+    {name:'Alumni Q&A: "What I Wish I Knew"',dur:12,desc:'2-3 Knox alumni (graduated 2-5 years ago) take honest questions. No filters.'},
+    {name:'Random Connections',dur:8,desc:'Students are randomly paired across year groups for a 3-minute conversation challenge. Breaks cliques.'},
+    {name:'Parent Job Speed Round',dur:10,desc:'5 parents each pitch their career in 2 minutes. Students vote on the most interesting job.'},
+    {name:'Community Challenge Launch',dur:6,desc:'Launch a school-vs-school community service competition. Announce what the winning house earns.'},
+    {name:'NAIDOC / Cultural Spotlight',dur:8,desc:'Student-led presentation on a cultural event, tradition or community story. Short, visual, respectful.'},
+  ],
+  co_curricular:[
+    {name:'Live Music Performance',dur:8,desc:'Band, ensemble or soloist performs live. Works best as an opener or closer.'},
+    {name:'Drama Skit: Staff Impressions',dur:10,desc:'Drama students perform short skits impersonating (respectfully) well-known teachers. Crowd favourite.'},
+    {name:'Battle of the Bands Heat',dur:12,desc:'Two bands play a 3-minute song each. Year group votes for the winner via applause meter.'},
+    {name:'Photography Competition Reveal',dur:6,desc:'Dramatic slideshow reveal of the school photography competition entries and winners.'},
+    {name:'Spoken Word / Slam Poetry',dur:7,desc:'Students perform original spoken word pieces. Powerful and surprisingly engaging for teenage audiences.'},
+    {name:'Short Film Screening',dur:8,desc:'Screen a 5-7 minute student-made film. Comedy, documentary or drama - all work.'},
+  ],
+  faith_spirituality:[
+    {name:'Thought for the Week',dur:4,desc:'A single quote, story or idea to sit with. Brief, thoughtful, non-preachy. Led by chaplain or prefect.'},
+    {name:'Quiet Moment',dur:3,desc:'30 seconds of genuine silence. More powerful than it sounds for 500 people in a hall.'},
+    {name:'World Religion Fast Facts',dur:7,desc:'5 surprising facts about a world religion or tradition most students know little about. Not preachy.'},
+    {name:'Virtue of the Term',dur:5,desc:'Announce the term character virtue - courage, integrity, etc. Give real examples from the school.'},
+    {name:'"What Do You Believe?" Anonymous Poll',dur:6,desc:'Anonymous responses to philosophical questions read out and discussed briefly. Opens minds.'},
+  ],
+  boarding:[
+    {name:'Boarders vs Day Boys Trivia',dur:12,desc:'Classic rivalry. 10 questions, competitive scoring, house points on the line.'},
+    {name:'KBC Life Reel',dur:5,desc:'Photos and videos from the boarding house this term - funny moments, sport, events.'},
+    {name:'International Boarders Segment',dur:8,desc:'International boarders share 3 facts about their home country. Students guess the country.'},
+    {name:'Boarding Captain Address',dur:5,desc:'Boarding captain gives honest update on term highlights, challenges and upcoming events.'},
+    {name:'"Ask a Boarder Anything" Q&A',dur:8,desc:'Day students submit questions about boarding life. Boarders answer honestly. Always entertaining.'},
+  ],
+  house:[
+    {name:'House Points Reveal',dur:5,desc:'Dramatic weekly standings update. Build anticipation before announcing. Let the crowd react.'},
+    {name:'House Meme Battle',dur:8,desc:'Each house submits a school-appropriate meme. Year group votes by applause. Simple and hilarious.'},
+    {name:'Inter-House Quiz: Lightning Round',dur:10,desc:'One rep per house, buzzer-style. 15 rapid questions. No teams - pure individual glory.'},
+    {name:'House vs House Relay',dur:12,desc:'Physical or mental relay - obstacle course, trivia chain, or combined. All houses compete simultaneously.'},
+    {name:'House Highlights Reel',dur:5,desc:'Best moments from each house this term - sport, events, community service.'},
+    {name:'House Spirit Challenge',dur:7,desc:'Each house has 90 seconds to make as much noise/show as much spirit as possible. Judged by teachers.'},
+  ],
+};
+
+// ─── INTERNATIONAL DAYS ───────────────────────────────────────────
+const INTL_DAYS = [
+  {name:'Australia Day',date:'2026-01-26',emoji:'🦘',plt:'community',desc:'National day celebrating Australian culture and identity.'},
+  {name:'International Holocaust Remembrance Day',date:'2026-01-27',emoji:'🕯️',plt:'social_justice',desc:'UN day to honour victims of the Holocaust.'},
+  {name:'World Cancer Day',date:'2026-02-04',emoji:'🎗️',plt:'wellbeing',desc:'Raise awareness and education around cancer prevention.'},
+  {name:'Random Acts of Kindness Day',date:'2026-02-17',emoji:'💛',plt:'community',desc:'Encourage small acts of kindness in daily life.'},
+  {name:"International Women's Day",date:'2026-03-08',emoji:'♀️',plt:'social_justice',desc:"Celebrating women's achievements and gender equality."},
+  {name:'World Down Syndrome Day',date:'2026-03-21',emoji:'🧦',plt:'community',desc:'Raise awareness of Down syndrome (Sock Day).'},
+  {name:'Harmony Day',date:'2026-03-21',emoji:'🟠',plt:'community',desc:'Everyone belongs - celebrating cultural diversity in Australia.'},
+  {name:'World Poetry Day',date:'2026-03-21',emoji:'✍️',plt:'co_curricular',desc:'Celebrating the reading, writing and teaching of poetry.'},
+  {name:'World Water Day',date:'2026-03-22',emoji:'💧',plt:'social_justice',desc:'Focus on sustainable management of freshwater resources.'},
+  {name:'World Theatre Day',date:'2026-03-27',emoji:'🎭',plt:'co_curricular',desc:'Annual celebration of the value of theatre.'},
+  {name:'World Autism Awareness Day',date:'2026-04-02',emoji:'🧩',plt:'wellbeing',desc:'Raise awareness and acceptance of autism.'},
+  {name:'Good Friday',date:'2026-04-03',emoji:'✝️',plt:'faith_spirituality',desc:'Christian commemoration of the crucifixion of Jesus.'},
+  {name:'Easter Sunday',date:'2026-04-05',emoji:'🐣',plt:'faith_spirituality',desc:'Christian celebration of the resurrection.'},
+  {name:'World Sport Day',date:'2026-04-06',emoji:'🏅',plt:'sport',desc:'UN International Day of Sport for Development and Peace.'},
+  {name:'World Health Day',date:'2026-04-07',emoji:'🏥',plt:'wellbeing',desc:'WHO-led annual day focused on global health.'},
+  {name:'ANZAC Day',date:'2026-04-25',emoji:'🌺',plt:'community',desc:'Remembrance day for Australian and New Zealand servicemen and women.'},
+  {name:'International Day Against Bullying',date:'2026-05-07',emoji:'💙',plt:'wellbeing',desc:'Promote positive, safe and inclusive school environments.'},
+  {name:"Australia's Biggest Morning Tea",date:'2026-05-21',emoji:'☕',plt:'charity',desc:'Annual Cancer Council fundraiser.'},
+  {name:'Anti-Poverty Week',date:'2026-05-25',emoji:'🏘️',plt:'social_justice',desc:'Raise awareness of poverty in Australia and globally.'},
+  {name:"National Sorry Day",date:'2026-05-26',emoji:'🤲',plt:'social_justice',desc:'Acknowledging the impact of policies on Aboriginal and Torres Strait Islander families.'},
+  {name:'Reconciliation Week',date:'2026-05-27',emoji:'🟡',plt:'social_justice',desc:'Build respectful relationships between First Nations and non-Indigenous Australians.'},
+  {name:'World No Tobacco Day',date:'2026-05-31',emoji:'🚭',plt:'wellbeing',desc:'Encouraging healthy choices and awareness of tobacco harms.'},
+  {name:'World Environment Day',date:'2026-06-05',emoji:'🌿',plt:'social_justice',desc:'Largest global platform for environmental public outreach.'},
+  {name:'World Blood Donor Day',date:'2026-06-14',emoji:'🩸',plt:'community',desc:'Raise awareness of the need for safe blood and blood products.'},
+  {name:'World Refugee Day',date:'2026-06-20',emoji:'🏳️',plt:'social_justice',desc:'Honouring the courage and resilience of refugees worldwide.'},
+  {name:'World Music Day',date:'2026-06-21',emoji:'🎵',plt:'co_curricular',desc:'Free, open-air music events celebrating music of all kinds.'},
+  {name:'NAIDOC Week',date:'2026-07-05',emoji:'🪃',plt:'community',desc:'Celebrating the history, culture and achievements of Aboriginal and Torres Strait Islander peoples.'},
+  {name:'International Day of Friendship',date:'2026-07-30',emoji:'🤗',plt:'community',desc:'Promoting dialogue and mutual understanding between communities.'},
+  {name:'Jeans for Genes Day',date:'2026-08-07',emoji:'👖',plt:'charity',desc:'Wear jeans to raise money for children with genetic conditions.'},
+  {name:'International Youth Day',date:'2026-08-12',emoji:'🌟',plt:'community',desc:'Raising awareness of cultural and legal issues surrounding youth.'},
+  {name:'Wear It Purple Day',date:'2026-08-28',emoji:'💜',plt:'wellbeing',desc:'Celebrating LGBTQ+ youth and creating safe, inclusive environments.'},
+  {name:'Daffodil Day',date:'2026-08-28',emoji:'🌼',plt:'charity',desc:"Cancer Council Australia's major fundraising day."},
+  {name:'World Literacy Day',date:'2026-09-08',emoji:'📖',plt:'academic',desc:'Highlighting the importance of literacy as a matter of dignity and rights.'},
+  {name:'World Suicide Prevention Day',date:'2026-09-10',emoji:'💙',plt:'wellbeing',desc:'Worldwide commitment to preventing suicidal behaviour.'},
+  {name:'R U OK? Day',date:'2026-09-10',emoji:'💛',plt:'wellbeing',desc:'Encouraging meaningful conversations to prevent suicide.'},
+  {name:'International Day of Peace',date:'2026-09-21',emoji:'🕊️',plt:'social_justice',desc:'Global ceasefire and non-violence - 24 hours of peace.'},
+  {name:'World Heart Day',date:'2026-09-29',emoji:'❤️',plt:'wellbeing',desc:'Raising awareness of cardiovascular disease prevention.'},
+  {name:'World Mental Health Day',date:'2026-10-10',emoji:'🧠',plt:'wellbeing',desc:'Raising awareness of mental health issues around the world.'},
+  {name:'World Homelessness Day',date:'2026-10-10',emoji:'🏘️',plt:'social_justice',desc:'Raising awareness of homelessness worldwide.'},
+  {name:'World Boarding Week',date:'2026-10-12',emoji:'🏠',plt:'boarding',desc:'International celebration of life in boarding schools.'},
+  {name:'Anti-Poverty Week Australia',date:'2026-10-18',emoji:'🤝',plt:'social_justice',desc:'Raising awareness and taking action on poverty in Australia.'},
+  {name:'Movember',date:'2026-11-01',emoji:'🥸',plt:'wellbeing',desc:"Entire month raising funds and awareness for men's health."},
+  {name:'Remembrance Day',date:'2026-11-11',emoji:'🌺',plt:'community',desc:'Commemorating the armistice ending World War I.'},
+  {name:'World Kindness Day',date:'2026-11-13',emoji:'💛',plt:'community',desc:'Promoting kindness across all nations.'},
+  {name:"International Men's Day",date:'2026-11-19',emoji:'👨',plt:'wellbeing',desc:"Celebrating positive male role models and raising awareness of men's wellbeing."},
+  {name:'White Ribbon Day',date:'2026-11-25',emoji:'🤍',plt:'social_justice',desc:"Ending men's violence against women."},
+  {name:'World AIDS Day',date:'2026-12-01',emoji:'🎗️',plt:'wellbeing',desc:'Raising awareness of HIV/AIDS.'},
+  {name:'International Day of Persons with Disabilities',date:'2026-12-03',emoji:'♿',plt:'community',desc:'Promoting rights and wellbeing of people with disabilities.'},
+  {name:'International Volunteer Day',date:'2026-12-05',emoji:'🙌',plt:'community',desc:'Celebrating and recognising volunteers worldwide.'},
+];
+
+const CAMPAIGNS = [
+  {name:"World's Greatest Shave",emoji:'🪒',date:'2026-03-27',plt:'wellbeing',desc:'Shave or colour your hair to raise money for blood cancer research.'},
+  {name:'The Push Up Challenge',emoji:'💪',date:'2026-06-01',plt:'sport',desc:'Complete 3,046 push-ups throughout June - representing lives lost to mental illness.'},
+  {name:'Movember',emoji:'🥸',date:'2026-11-01',plt:'wellbeing',desc:"Grow a moustache or move throughout November to raise money for men's health."},
+  {name:"Australia's Biggest Morning Tea",emoji:'☕',date:'2026-05-21',plt:'charity',desc:'Host a morning tea and raise money for the Cancer Council.'},
+  {name:'R U OK? Day',emoji:'💛',date:'2026-09-10',plt:'wellbeing',desc:'Start a conversation that could change a life.'},
+  {name:'Jeans for Genes Day',emoji:'👖',date:'2026-08-07',plt:'charity',desc:'Wear jeans to raise funds for children with genetic conditions.'},
+  {name:'Dry July',emoji:'🧃',date:'2026-07-01',plt:'wellbeing',desc:'Go alcohol-free for July to raise funds for cancer support services.'},
+  {name:'Red Shield Appeal',emoji:'🛡️',date:'2026-05-23',plt:'community',desc:"Salvation Army's largest fundraiser - supporting Australians in need."},
+  {name:'Steptember',emoji:'👟',date:'2026-09-01',plt:'sport',desc:'10,000 steps every day in September to raise funds for cerebral palsy.'},
+  {name:'White Ribbon Day',emoji:'🤍',date:'2026-11-25',plt:'social_justice',desc:'Take the pledge to end violence against women.'},
+];
+
+// ─── TERMS / HELPERS ──────────────────────────────────────────────
+const TERMS_DATA = [
+  {id:1,name:'Term 1',color:'#27876a',start:'2026-01-28',end:'2026-04-02'},
+  {id:2,name:'Term 2',color:'#2e5fa3',start:'2026-04-21',end:'2026-06-26'},
+  {id:3,name:'Term 3',color:'#a34f8e',start:'2026-07-21',end:'2026-09-25'},
+  {id:4,name:'Term 4',color:'#b94040',start:'2026-10-13',end:'2026-12-03'},
+];
+const SKIP = new Set(['2026-04-03']);
+
+function getFridaysInTerm(term) {
+  const s=new Date(term.start+'T12:00:00'),e=new Date(term.end+'T12:00:00'),r=[],d=new Date(s);
+  while(d.getDay()!==5) d.setDate(d.getDate()+1);
+  let w=1;
+  while(d<=e){
+    const ds=d.toISOString().split('T')[0];
+    if(!SKIP.has(ds)) r.push({dateStr:ds,week:w,term:term.id,termColor:term.color,termName:term.name});
+    w++; d.setDate(d.getDate()+7);
+  }
+  return r;
+}
+const ALL_FRIDAYS = TERMS_DATA.flatMap(getFridaysInTerm);
+
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2);
+const t2m = t => { const[h,m]=t.split(':').map(Number); return h*60+m; };
+const m2t = m => `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+const fmtShort = ds => new Date(ds+'T12:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'short'});
+const fmtLong  = ds => new Date(ds+'T12:00:00').toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const fmtMonth = ds => new Date(ds+'T12:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'long'});
+const daysUntil= ds => { const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(ds+'T00:00:00')-t)/86400000); };
+const getBlockTimes=(blocks,start)=>{let r=t2m(start);return blocks.map(b=>{const s=m2t(r);r+=b.duration;return{start:s,end:m2t(r)};});};
+const getCurrentTermId=()=>{const now=new Date();for(const t of TERMS_DATA)if(now>=new Date(t.start+'T00:00:00')&&now<=new Date(t.end+'T23:59:59'))return t.id;const f=TERMS_DATA.find(t=>now<new Date(t.start+'T00:00:00'));return f?f.id:1;};
+
+const makeDefaultBlocks=()=>[
+  {id:uid(),type:'buffer', name:'Entry & Settle',duration:5, category:'other',emoji:'🚪'},
+  {id:uid(),type:'deputy', name:'Dr Weeding',   duration:5, category:'staff', emoji:'👔'},
+  {id:uid(),type:'deputy', name:'Mr White',     duration:5, category:'staff', emoji:'👔'},
+  {id:uid(),type:'buffer', name:'Exit & Dismiss',duration:5,category:'other',emoji:'🚶'},
+];
+const getDefaultAssembly = f => ({...f,startTime:'08:40',endTime:'09:25',status:'empty',notes:'',bookedBy:'',theme:'',mood:'',blocks:makeDefaultBlocks()});
+
+const { useState, useEffect, useCallback, useRef } = React;
+
+// ══════════════════════════════════════════════════════════════════
+// ROOT — handles login gate
+// ══════════════════════════════════════════════════════════════════
+function App() {
+  const[mode,setMode]=useState('public'); // 'public' | 'admin' | 'viewer'
+  const[pwInput,setPwInput]=useState('');
+  const[pwError,setPwError]=useState(false);
+  const[showLogin,setShowLogin]=useState(false);
+
+  const tryLogin = () => {
+    if(pwInput===ADMIN_PASSWORD){setMode('admin');setShowLogin(false);setPwInput('');}
+    else if(pwInput===VIEWER_PASSWORD){setMode('viewer');setShowLogin(false);setPwInput('');}
+    else{setPwError(true);setTimeout(()=>setPwError(false),2000);}
+  };
+
+  if(mode==='admin'||mode==='viewer') {
+    return <AssemblyPlanner readOnly={mode==='viewer'} onLogout={()=>setMode('public')}/>;
+  }
+
+  return (
+    <div style={{fontFamily:"'DM Sans',system-ui,sans-serif",background:C.bg,minHeight:'100vh',color:C.text}}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap');
+        *{box-sizing:border-box;margin:0;padding:0;}
+        input,textarea,select{background:#fff;border:1.5px solid ${C.border};color:${C.text};border-radius:7px;padding:9px 12px;outline:none;font-family:inherit;font-size:14px;transition:border-color 0.15s;width:100%;}
+        input:focus,textarea:focus,select:focus{border-color:${C.accent};box-shadow:0 0 0 3px ${C.accent}18;}
+        .btn{transition:all 0.1s;cursor:pointer;font-family:inherit;border:none;outline:none;}
+        .btn:hover{filter:brightness(0.93);}
+        .btn:active{transform:scale(0.97);}
+        @keyframes slideup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+        .up{animation:slideup 0.25s ease both;}
+      `}</style>
+
+      {/* Header */}
+      <header style={{background:C.header,padding:'14px 24px',display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+        <div style={{display:'flex',alignItems:'center',gap:10}}>
+          <div style={{fontSize:20}}>🎓</div>
+          <div>
+            <div style={{fontSize:14,fontWeight:600,color:'#fff'}}>Knox Grammar School</div>
+            <div style={{fontSize:10,color:'rgba(255,255,255,0.4)',letterSpacing:1.2}}>ASSEMBLY PRESENTATIONS</div>
+          </div>
+        </div>
+        <button className="btn" onClick={()=>setShowLogin(!showLogin)} style={{padding:'7px 14px',background:'rgba(255,255,255,0.1)',border:'1px solid rgba(255,255,255,0.15)',borderRadius:7,color:'rgba(255,255,255,0.7)',fontSize:12}}>
+          Staff Login
+        </button>
+      </header>
+
+      {/* Login panel */}
+      {showLogin && (
+        <div className="up" style={{background:'#fff',borderBottom:`1.5px solid ${C.border}`,padding:'16px 24px',display:'flex',gap:10,alignItems:'center',maxWidth:480}}>
+          <input
+            type="password" placeholder="Enter password..." value={pwInput}
+            onChange={e=>setPwInput(e.target.value)}
+            onKeyDown={e=>e.key==='Enter'&&tryLogin()}
+            style={{borderColor:pwError?C.red:C.border,flex:1}}
+            autoFocus
+          />
+          <button className="btn" onClick={tryLogin} style={{padding:'9px 18px',background:C.text,borderRadius:7,color:'#fff',fontWeight:600,fontSize:13,whiteSpace:'nowrap',flexShrink:0}}>
+            Login
+          </button>
+          {pwError && <span style={{color:C.red,fontSize:13,flexShrink:0}}>Incorrect</span>}
+        </div>
+      )}
+
+      {/* Public submission form */}
+      <div style={{maxWidth:580,margin:'0 auto',padding:'40px 24px'}}>
+        <div style={{marginBottom:32,textAlign:'center'}}>
+          <div style={{fontSize:28,marginBottom:10}}>📋</div>
+          <h1 style={{fontSize:22,fontWeight:600,color:C.text,marginBottom:8}}>Request an Assembly Slot</h1>
+          <p style={{color:C.textMuted,fontSize:14,lineHeight:1.6}}>
+            Submit a request to present at Friday assembly. The assembly coordinators will review your request and get back to you.
+          </p>
+        </div>
+        <SubmissionForm />
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════
+// PUBLIC SUBMISSION FORM
+// ══════════════════════════════════════════════════════════════════
+function SubmissionForm() {
+  const[form,setForm]=useState({name:'',year:'',plt:'',activity:'',duration:'5',notes:'',preferredDate:''});
+  const[status,setStatus]=useState('idle'); // idle | submitting | done | error
+  const today=new Date();today.setHours(0,0,0,0);
+  const upcoming=ALL_FRIDAYS.filter(f=>new Date(f.dateStr+'T00:00:00')>=today).slice(0,12);
+
+  const set = (k,v) => setForm(p=>({...p,[k]:v}));
+
+  const submit = async () => {
+    if(!form.name.trim()||!form.plt||!form.activity.trim()){
+      alert('Please fill in your name, PLT/group, and what you want to present.');
+      return;
+    }
+    setStatus('submitting');
+    try {
+      await db.ref('requests').push({
+        ...form,
+        submittedAt: new Date().toISOString(),
+        status:'pending'
+      });
+      setStatus('done');
+    } catch(e) {
+      setStatus('error');
+    }
+  };
+
+  if(status==='done') return (
+    <div className="up" style={{background:'#fff',borderRadius:14,padding:32,textAlign:'center',border:`1.5px solid ${C.border}`,boxShadow:C.shadow}}>
+      <div style={{fontSize:40,marginBottom:12}}>✅</div>
+      <div style={{fontSize:18,fontWeight:600,color:C.text,marginBottom:8}}>Request submitted!</div>
+      <p style={{color:C.textMuted,fontSize:14,lineHeight:1.6,marginBottom:20}}>
+        Harry and Shafin will review your request and be in touch.
+      </p>
+      <button className="btn" onClick={()=>{setForm({name:'',year:'',plt:'',activity:'',duration:'5',notes:'',preferredDate:''});setStatus('idle');}} style={{padding:'10px 24px',background:C.text,borderRadius:8,color:'#fff',fontWeight:600,fontSize:14}}>
+        Submit another request
+      </button>
+    </div>
+  );
+
+  return (
+    <div style={{background:'#fff',borderRadius:14,padding:28,border:`1.5px solid ${C.border}`,boxShadow:C.shadow,display:'flex',flexDirection:'column',gap:16}}>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}}>
+        <div>
+          <label style={{fontSize:12,fontWeight:600,color:C.textMuted,letterSpacing:0.4,display:'block',marginBottom:5}}>YOUR NAME *</label>
+          <input value={form.name} onChange={e=>set('name',e.target.value)} placeholder="e.g. James Smith"/>
+        </div>
+        <div>
+          <label style={{fontSize:12,fontWeight:600,color:C.textMuted,letterSpacing:0.4,display:'block',marginBottom:5}}>YEAR GROUP</label>
+          <select value={form.year} onChange={e=>set('year',e.target.value)}>
+            <option value="">Select year...</option>
+            {['Year 7','Year 8','Year 9','Year 10','Year 11','Year 12','Staff'].map(y=><option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label style={{fontSize:12,fontWeight:600,color:C.textMuted,letterSpacing:0.4,display:'block',marginBottom:5}}>PLT / GROUP *</label>
+        <select value={form.plt} onChange={e=>set('plt',e.target.value)}>
+          <option value="">Select your PLT or group...</option>
+          <optgroup label="Peer Leadership Teams">
+            {PLTS.map(p=><option key={p.id} value={p.id}>{p.emoji} {p.name}</option>)}
+          </optgroup>
+          <optgroup label="Other">
+            {OTHER_CATS.filter(c=>!['other'].includes(c.id)).map(c=><option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}
+          </optgroup>
+        </select>
+      </div>
+
+      <div>
+        <label style={{fontSize:12,fontWeight:600,color:C.textMuted,letterSpacing:0.4,display:'block',marginBottom:5}}>WHAT DO YOU WANT TO PRESENT? *</label>
+        <input value={form.activity} onChange={e=>set('activity',e.target.value)} placeholder="e.g. Social Justice awareness presentation, live music performance..."/>
+      </div>
+
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:14}}>
+        <div>
+          <label style={{fontSize:12,fontWeight:600,color:C.textMuted,letterSpacing:0.4,display:'block',marginBottom:5}}>TIME NEEDED (minutes)</label>
+          <select value={form.duration} onChange={e=>set('duration',e.target.value)}>
+            {['3','5','7','8','10','12','15','20'].map(d=><option key={d} value={d}>{d} minutes</option>)}
+          </select>
+        </div>
+        <div>
+          <label style={{fontSize:12,fontWeight:600,color:C.textMuted,letterSpacing:0.4,display:'block',marginBottom:5}}>PREFERRED FRIDAY</label>
+          <select value={form.preferredDate} onChange={e=>set('preferredDate',e.target.value)}>
+            <option value="">No preference</option>
+            {upcoming.map(f=><option key={f.dateStr} value={f.dateStr}>{f.termName} Wk {f.week} - {fmtShort(f.dateStr)}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label style={{fontSize:12,fontWeight:600,color:C.textMuted,letterSpacing:0.4,display:'block',marginBottom:5}}>EXTRA NOTES</label>
+        <textarea value={form.notes} onChange={e=>set('notes',e.target.value)} rows={3} placeholder="Any equipment needed? Special requirements? Context about your presentation?" style={{resize:'vertical'}}/>
+      </div>
+
+      <button className="btn" onClick={submit} disabled={status==='submitting'} style={{padding:'12px',background:C.text,borderRadius:9,color:'#fff',fontWeight:600,fontSize:15,opacity:status==='submitting'?0.6:1}}>
+        {status==='submitting'?'Submitting...':'Submit Request'}
+      </button>
+
+      {status==='error'&&<div style={{color:C.red,fontSize:13,textAlign:'center'}}>Something went wrong. Please try again.</div>}
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════
+// ADMIN PLANNER
+// ══════════════════════════════════════════════════════════════════
+function AssemblyPlanner({readOnly, onLogout}) {
+  const[assemblies,setAssemblies]=useState({});
+  const[selectedDate,setSelectedDate]=useState(null);
+  const[activeTerm,setActiveTerm]=useState(getCurrentTermId);
+  const[activeTab,setActiveTab]=useState('plan');
+  const[toast,setToast]=useState(null);
+  const[showRunSheet,setShowRunSheet]=useState(false);
+  const[loaded,setLoaded]=useState(false);
+  const[recentActivities,setRecentActivities]=useState([]);
+  const[requests,setRequests]=useState([]);
+  const[showInbox,setShowInbox]=useState(false);
+
+  // Load assemblies from Firebase (live)
+  useEffect(()=>{
+    const ref = db.ref('assemblies');
+    ref.on('value', snap => {
+      const data = snap.val();
+      if(data) {
+        setAssemblies(data);
+      } else {
+        // First load - initialise with defaults
+        const d={};
+        ALL_FRIDAYS.forEach(f=>{d[f.dateStr]=getDefaultAssembly(f);});
+        db.ref('assemblies').set(d);
+        setAssemblies(d);
+      }
+      setLoaded(true);
+    });
+    return () => ref.off();
+  },[]);
+
+  // Load recent activities from Firebase (live)
+  useEffect(()=>{
+    const ref = db.ref('recent');
+    ref.on('value', snap => {
+      const data = snap.val();
+      if(data) setRecentActivities(Array.isArray(data)?data:Object.values(data));
+    });
+    return () => ref.off();
+  },[]);
+
+  // Load requests from Firebase (live) - admin only
+  useEffect(()=>{
+    if(readOnly) return;
+    const ref = db.ref('requests');
+    ref.on('value', snap => {
+      const data = snap.val();
+      if(data) {
+        const arr = Object.entries(data).map(([k,v])=>({...v,_key:k}));
+        setRequests(arr.filter(r=>r.status==='pending').sort((a,b)=>a.submittedAt>b.submittedAt?-1:1));
+      } else {
+        setRequests([]);
+      }
+    });
+    return () => ref.off();
+  },[readOnly]);
+
+  const persist = useCallback((a, r) => {
+    db.ref('assemblies').set(a).catch(()=>{});
+    if(r) db.ref('recent').set(r).catch(()=>{});
+  },[]);
+
+  const updAsm = useCallback((ds, patch) => {
+    setAssemblies(prev => {
+      const next = {...prev,[ds]:{...prev[ds],...patch}};
+      db.ref('assemblies/'+ds).update(patch).catch(()=>{});
+      return next;
+    });
+  },[]);
+
+  const flash=(msg,type='ok')=>{setToast({msg,type});setTimeout(()=>setToast(null),3000);};
+
+  const addBlock = useCallback((ds,block) => {
+    setAssemblies(prev => {
+      const asm=prev[ds];
+      const bl=[...asm.blocks];
+      bl.splice(bl.length-2,0,{id:uid(),type:'activity',...block});
+      const next={...prev,[ds]:{...asm,blocks:bl,status:'planned'}};
+      db.ref('assemblies/'+ds).update({blocks:bl,status:'planned'}).catch(()=>{});
+      return next;
+    });
+    setRecentActivities(prev=>{
+      const n=[block,...prev.filter(r=>r.name!==block.name)].slice(0,8);
+      db.ref('recent').set(n).catch(()=>{});
+      return n;
+    });
+    flash(`"${block.name}" added`);
+  },[]);
+
+  const removeBlock = useCallback((ds,bid) => {
+    setAssemblies(prev => {
+      const b=prev[ds].blocks.find(b=>b.id===bid);
+      if(!b||b.type==='buffer') return prev;
+      const bl=prev[ds].blocks.filter(b=>b.id!==bid);
+      const status=bl.some(b=>b.type!=='buffer')?'planned':'empty';
+      const next={...prev,[ds]:{...prev[ds],blocks:bl,status}};
+      db.ref('assemblies/'+ds).update({blocks:bl,status}).catch(()=>{});
+      return next;
+    });
+  },[]);
+
+  const moveBlock = useCallback((ds,bid,dir) => {
+    setAssemblies(prev => {
+      const bl=[...prev[ds].blocks];
+      const i=bl.findIndex(b=>b.id===bid);
+      const j=i+dir;
+      if(j<1||j>=bl.length-1) return prev;
+      [bl[i],bl[j]]=[bl[j],bl[i]];
+      const next={...prev,[ds]:{...prev[ds],blocks:bl}};
+      db.ref('assemblies/'+ds+'/blocks').set(bl).catch(()=>{});
+      return next;
+    });
+  },[]);
+
+  const editDur = useCallback((ds,bid,dur) => {
+    setAssemblies(prev => {
+      const bl=prev[ds].blocks.map(b=>b.id===bid?{...b,duration:Math.max(1,Math.min(60,dur))}:b);
+      const next={...prev,[ds]:{...prev[ds],blocks:bl}};
+      db.ref('assemblies/'+ds+'/blocks').set(bl).catch(()=>{});
+      return next;
+    });
+  },[]);
+
+  const editName = useCallback((ds,bid,name) => {
+    setAssemblies(prev => {
+      const bl=prev[ds].blocks.map(b=>b.id===bid?{...b,name}:b);
+      const next={...prev,[ds]:{...prev[ds],blocks:bl}};
+      db.ref('assemblies/'+ds+'/blocks').set(bl).catch(()=>{});
+      return next;
+    });
+  },[]);
+
+  const copyPrev = useCallback(ds => {
+    const idx=ALL_FRIDAYS.findIndex(f=>f.dateStr===ds);
+    if(idx<=0){flash('No previous assembly','warn');return;}
+    const p=assemblies[ALL_FRIDAYS[idx-1].dateStr];
+    if(!p||p.status==='empty'){flash('Previous assembly is empty','warn');return;}
+    const blocks=p.blocks.map(b=>({...b,id:uid()}));
+    updAsm(ds,{blocks,status:'planned'});
+    flash('Copied from previous');
+  },[assemblies,updAsm]);
+
+  const approveRequest = (req, ds) => {
+    const cat = getCat(req.plt);
+    addBlock(ds, {name:req.activity, duration:parseInt(req.duration)||5, category:req.plt, emoji:cat?.emoji||'✨'});
+    db.ref('requests/'+req._key).update({status:'approved', approvedDate:ds}).catch(()=>{});
+    flash(`Request approved and added to ${fmtShort(ds)}`);
+  };
+
+  const dismissRequest = (req) => {
+    db.ref('requests/'+req._key).update({status:'dismissed'}).catch(()=>{});
+    flash('Request dismissed');
+  };
+
+  const today=new Date();today.setHours(0,0,0,0);
+  const nextFri=ALL_FRIDAYS.find(f=>new Date(f.dateStr+'T00:00:00')>=today);
+  const du=nextFri?daysUntil(nextFri.dateStr):null;
+  const termFridays=ALL_FRIDAYS.filter(f=>f.term===activeTerm);
+  const activTermData=TERMS_DATA.find(t=>t.id===activeTerm);
+  const selAsm=selectedDate?assemblies[selectedDate]:null;
+  const pendingCount=requests.length;
+  const upcoming=ALL_FRIDAYS.filter(f=>new Date(f.dateStr+'T00:00:00')>=today).slice(0,10);
+
+  if(!loaded) return <div style={{background:C.bg,minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'sans-serif',color:C.textMuted}}>Connecting to database...</div>;
+
+  return (
+    <div style={{fontFamily:"'DM Sans',system-ui,sans-serif",background:C.bg,minHeight:'100vh',color:C.text}}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap');
+        *{box-sizing:border-box;margin:0;padding:0;}
+        ::-webkit-scrollbar{width:5px;}::-webkit-scrollbar-track{background:${C.bg};}::-webkit-scrollbar-thumb{background:#d0d0cc;border-radius:4px;}
+        input,textarea,select{background:#fff!important;border:1.5px solid ${C.border}!important;color:${C.text}!important;border-radius:7px!important;padding:8px 11px!important;outline:none!important;font-family:inherit;font-size:13px;transition:border-color 0.15s;}
+        input:focus,textarea:focus,select:focus{border-color:${C.accent}!important;box-shadow:0 0 0 3px ${C.accent}18!important;}
+        input[type=number]{-moz-appearance:textfield;}
+        @keyframes slideup{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes fadein{from{opacity:0}to{opacity:1}}
+        .up{animation:slideup 0.2s ease both;}.in{animation:fadein 0.2s ease both;}
+        .btn{transition:all 0.1s;cursor:pointer;font-family:inherit;border:none;outline:none;}
+        .btn:hover{filter:brightness(0.93);}
+        .btn:active{transform:scale(0.97);}
+        .wcard{transition:transform 0.12s,box-shadow 0.13s;cursor:pointer;}
+        .wcard:hover{transform:translateY(-2px);box-shadow:${C.shadowMd};}
+        .prow{transition:background 0.1s;cursor:pointer;}
+        .prow:hover{background:#eeeee9!important;}
+      `}</style>
+
+      {/* HEADER */}
+      <header style={{background:C.header,height:54,display:'flex',alignItems:'center',padding:'0 24px',justifyContent:'space-between',position:'sticky',top:0,zIndex:200}}>
+        <div style={{display:'flex',alignItems:'center',gap:11}}>
+          <div style={{width:30,height:30,background:'rgba(255,255,255,0.12)',borderRadius:7,display:'flex',alignItems:'center',justifyContent:'center',fontSize:15,border:'1px solid rgba(255,255,255,0.1)'}}>🎓</div>
+          <div>
+            <div style={{fontSize:14,fontWeight:600,color:'#fff',letterSpacing:0.2}}>Knox Assembly Planner</div>
+            <div style={{fontSize:9,color:'rgba(255,255,255,0.38)',letterSpacing:1.5}}>{readOnly?'VIEW ONLY':'PERIOD 1 - FRIDAY MORNINGS - 8:40-9:25 AM'}</div>
+          </div>
+        </div>
+        <div style={{display:'flex',alignItems:'center',gap:10}}>
+          {nextFri&&<div style={{background:'rgba(255,255,255,0.07)',borderRadius:6,padding:'4px 12px',fontSize:12,color:'rgba(255,255,255,0.6)'}}>
+            Next: <span style={{color:'rgba(255,255,255,0.9)',fontWeight:600}}>{du===0?'Today':du===1?'Tomorrow':fmtShort(nextFri.dateStr)+` (${du}d)`}</span>
+          </div>}
+          {!readOnly&&<button className="btn" onClick={()=>setShowInbox(!showInbox)} style={{position:'relative',padding:'6px 12px',background:pendingCount>0?'#c0392b':'rgba(255,255,255,0.1)',border:`1px solid ${pendingCount>0?'#c0392b':'rgba(255,255,255,0.15)'}`,borderRadius:7,color:'#fff',fontSize:12,display:'flex',alignItems:'center',gap:6}}>
+            📬 Inbox {pendingCount>0&&<span style={{background:'#fff',color:'#c0392b',borderRadius:10,padding:'1px 6px',fontSize:10,fontWeight:700}}>{pendingCount}</span>}
+          </button>}
+          <button className="btn" onClick={onLogout} style={{padding:'6px 12px',background:'rgba(255,255,255,0.08)',border:'1px solid rgba(255,255,255,0.12)',borderRadius:7,color:'rgba(255,255,255,0.6)',fontSize:12}}>
+            Logout
+          </button>
+        </div>
+      </header>
+
+      {/* INBOX PANEL */}
+      {showInbox && !readOnly && (
+        <div className="up" style={{background:'#fff',borderBottom:`1.5px solid ${C.border}`,padding:'16px 24px',maxHeight:380,overflowY:'auto'}}>
+          <div style={{fontSize:14,fontWeight:600,color:C.text,marginBottom:12}}>
+            Presentation Requests {pendingCount>0?`(${pendingCount} pending)`:'- all clear'}
+          </div>
+          {requests.length===0?(
+            <div style={{color:C.textMuted,fontSize:13,padding:'12px 0'}}>No pending requests.</div>
+          ):(
+            <div style={{display:'flex',flexDirection:'column',gap:10}}>
+              {requests.map(req=>{
+                const cat=getCat(req.plt);
+                return(
+                  <div key={req._key} style={{background:C.bg,borderRadius:10,padding:'13px 15px',border:`1.5px solid ${C.border}`,display:'flex',alignItems:'flex-start',gap:12,flexWrap:'wrap'}}>
+                    <span style={{fontSize:20,flexShrink:0}}>{cat?.emoji||'✨'}</span>
+                    <div style={{flex:1,minWidth:200}}>
+                      <div style={{fontSize:13,fontWeight:600,color:C.text,marginBottom:2}}>{req.activity}</div>
+                      <div style={{fontSize:12,color:C.textMuted,marginBottom:4}}>
+                        {req.name}{req.year?` - ${req.year}`:''} &nbsp;·&nbsp;
+                        <span style={{background:cat?.bg,color:cat?.color,padding:'1px 6px',borderRadius:4,fontWeight:600,fontSize:11}}>{cat?.emoji} {cat?.name}</span>
+                        &nbsp;·&nbsp; {req.duration} min
+                        {req.preferredDate&&<span> &nbsp;·&nbsp; Prefers {fmtShort(req.preferredDate)}</span>}
+                      </div>
+                      {req.notes&&<div style={{fontSize:12,color:C.textMid,fontStyle:'italic'}}>{req.notes}</div>}
+                    </div>
+                    <div style={{display:'flex',gap:7,flexShrink:0,flexWrap:'wrap'}}>
+                      <select onChange={e=>{if(e.target.value)approveRequest(req,e.target.value);}} style={{fontSize:11,width:'auto',maxWidth:170}}>
+                        <option value="">Approve for...</option>
+                        {upcoming.map(f=><option key={f.dateStr} value={f.dateStr}>{f.termName} Wk {f.week} - {fmtShort(f.dateStr)}</option>)}
+                      </select>
+                      <button className="btn" onClick={()=>dismissRequest(req)} style={{padding:'6px 12px',background:C.bgSoft,border:`1px solid ${C.border}`,borderRadius:6,color:C.textMuted,fontSize:12}}>
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TOP NAV */}
+      <div style={{background:'#fff',borderBottom:`1.5px solid ${C.border}`,padding:'0 24px',display:'flex',alignItems:'center',position:'sticky',top:54,zIndex:190,overflowX:'auto'}}>
+        <div style={{display:'flex',borderRight:`1px solid ${C.border}`,paddingRight:14,marginRight:14,gap:0,flexShrink:0}}>
+          {[['plan','Plan'],['plt','PLT Overview'],['days','International Days']].map(([t,l])=>(
+            <button key={t} className="btn" onClick={()=>{setActiveTab(t);setSelectedDate(null);}} style={{padding:'14px 12px',fontSize:13,fontWeight:activeTab===t?600:400,color:activeTab===t?C.text:C.textMuted,borderBottom:activeTab===t?`2px solid ${C.text}`:'2px solid transparent',background:'transparent',borderRadius:0,whiteSpace:'nowrap'}}>
+              {l}
+            </button>
+          ))}
+        </div>
+        <div style={{display:'flex',gap:0,flexShrink:0}}>
+          {TERMS_DATA.map(term=>{
+            const tf=ALL_FRIDAYS.filter(f=>f.term===term.id);
+            const tp=tf.filter(f=>assemblies[f.dateStr]?.status==='planned'||assemblies[f.dateStr]?.status==='complete').length;
+            const active=activeTerm===term.id;
+            return(
+              <button key={term.id} className="btn" onClick={()=>{setActiveTerm(term.id);setSelectedDate(null);setActiveTab('plan');}} style={{padding:'12px 14px',fontSize:13,fontWeight:active?600:400,color:active?term.color:C.textMuted,borderBottom:active?`2px solid ${term.color}`:'2px solid transparent',background:'transparent',borderRadius:0,display:'flex',flexDirection:'column',alignItems:'center',gap:1}}>
+                <span>{term.name}</span>
+                <span style={{fontSize:10,color:active?term.color:'#c0c0bc'}}>{tp}/{tf.length}</span>
+              </button>
+            );
+          })}
+        </div>
+        {selectedDate&&<button className="btn" onClick={()=>setSelectedDate(null)} style={{marginLeft:'auto',padding:'9px 14px',background:C.bgSoft,border:`1px solid ${C.border}`,borderRadius:7,fontSize:12,color:C.textMid,flexShrink:0}}>
+          Back
+        </button>}
+      </div>
+
+      {/* BODY */}
+      <div style={{padding:'24px 26px 60px',maxWidth:1200,margin:'0 auto'}}>
+        {activeTab==='days'?(
+          <IntlDaysTab assemblies={assemblies} fridays={ALL_FRIDAYS} readOnly={readOnly}
+            onAddToDate={(ds,block)=>{addBlock(ds,block);setActiveTab('plan');setActiveTerm(ALL_FRIDAYS.find(f=>f.dateStr===ds)?.term||1);setSelectedDate(ds);}}/>
+        ):activeTab==='plt'?(
+          <PLTOverview assemblies={assemblies} fridays={ALL_FRIDAYS} readOnly={readOnly}
+            onAddToDate={(ds,block)=>{addBlock(ds,block);setActiveTab('plan');setActiveTerm(ALL_FRIDAYS.find(f=>f.dateStr===ds)?.term||1);setSelectedDate(ds);}}/>
+        ):selectedDate&&selAsm?(
+          <AssemblyDetail assembly={selAsm} readOnly={readOnly}
+            onUpdate={p=>updAsm(selectedDate,p)}
+            onAddBlock={b=>addBlock(selectedDate,b)}
+            onRemoveBlock={bid=>removeBlock(selectedDate,bid)}
+            onMoveBlock={(bid,d)=>moveBlock(selectedDate,bid,d)}
+            onEditDur={(bid,v)=>editDur(selectedDate,bid,v)}
+            onEditName={(bid,v)=>editName(selectedDate,bid,v)}
+            onShowRunSheet={()=>setShowRunSheet(true)}
+            onCopyPrev={()=>copyPrev(selectedDate)}
+            onMarkComplete={()=>updAsm(selectedDate,{status:selAsm.status==='complete'?'planned':'complete'})}
+            recentActivities={recentActivities} term={activTermData}/>
+        ):(
+          <TermGrid fridays={termFridays} assemblies={assemblies} term={activTermData} today={today} onSelect={setSelectedDate}/>
+        )}
+      </div>
+
+      {showRunSheet&&selAsm&&<RunSheet assembly={selAsm} term={activTermData} onClose={()=>setShowRunSheet(false)}/>}
+      {toast&&<div className="up" style={{position:'fixed',bottom:22,right:22,background:'#fff',border:`1.5px solid ${toast.type==='warn'?C.red:C.border}`,borderRadius:9,padding:'11px 18px',color:C.text,fontSize:13,zIndex:600,boxShadow:C.shadowMd}}>{toast.msg}</div>}
+    </div>
+  );
+}
+
+// ── TERM GRID ─────────────────────────────────────────────────────
+function TermGrid({fridays,assemblies,term,today,onSelect}){
+  const planned=fridays.filter(f=>['planned','complete'].includes(assemblies[f.dateStr]?.status)).length;
+  const complete=fridays.filter(f=>assemblies[f.dateStr]?.status==='complete').length;
+  const tc=term?.color||C.accent;
+  return(
+    <div className="in">
+      <div style={{display:'flex',alignItems:'flex-end',justifyContent:'space-between',marginBottom:18,flexWrap:'wrap',gap:12}}>
+        <div>
+          <h1 style={{fontSize:22,fontWeight:600,color:C.text,marginBottom:3}}>{term?.name} 2026</h1>
+          <p style={{color:C.textMuted,fontSize:13}}>{fridays.length} Friday assemblies - Period 1 - 8:40-9:25 AM</p>
+        </div>
+        <div style={{display:'flex',gap:20}}>
+          {[['Planned',planned,tc],['Done',complete,C.green],['Remaining',fridays.length-planned,C.textMuted]].map(([l,v,col])=>(
+            <div key={l} style={{textAlign:'center'}}><div style={{fontSize:20,fontWeight:700,color:col}}>{v}</div><div style={{fontSize:11,color:C.textMuted}}>{l}</div></div>
+          ))}
+        </div>
+      </div>
+      <div style={{background:C.border,borderRadius:3,height:4,marginBottom:20,overflow:'hidden'}}>
+        <div style={{height:'100%',width:`${fridays.length?(planned/fridays.length)*100:0}%`,background:tc,borderRadius:3,transition:'width 0.5s'}}/>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(152px,1fr))',gap:10}}>
+        {fridays.map(f=><WeekCard key={f.dateStr} friday={f} assembly={assemblies[f.dateStr]} today={today} onSelect={onSelect} term={term}/>)}
+      </div>
+    </div>
+  );
+}
+
+function WeekCard({friday,assembly,today,onSelect,term}){
+  const date=new Date(friday.dateStr+'T00:00:00');
+  const isPast=date<today,isToday=date.toDateString()===today.toDateString();
+  const status=assembly?.status||'empty';
+  const content=(assembly?.blocks||[]).filter(b=>b.type==='activity');
+  const du=daysUntil(friday.dateStr);
+  const tc=term?.color||C.accent;
+  return(
+    <div className="wcard" onClick={()=>onSelect(friday.dateStr)} style={{background:C.bgCard,border:isToday?`2px solid ${tc}`:`1.5px solid ${C.border}`,borderRadius:10,padding:13,opacity:isPast&&!isToday?0.55:1,position:'relative',minHeight:116,display:'flex',flexDirection:'column',gap:7,boxShadow:C.shadow}}>
+      {isToday&&<div style={{position:'absolute',top:8,right:8,background:tc,borderRadius:4,padding:'2px 6px',fontSize:9,fontWeight:700,letterSpacing:0.8,color:'#fff'}}>TODAY</div>}
+      {status==='complete'&&!isToday&&<div style={{position:'absolute',top:8,right:8,fontSize:12}}>✅</div>}
+      <div style={{fontSize:10,color:tc,fontWeight:600,letterSpacing:0.8}}>WEEK {friday.week}</div>
+      <div style={{fontSize:14,fontWeight:600,color:C.text}}>{fmtShort(friday.dateStr)}</div>
+      <div style={{flex:1,display:'flex',flexDirection:'column',gap:5}}>
+        <div style={{display:'flex',alignItems:'center',gap:5}}>
+          <div style={{width:5,height:5,borderRadius:'50%',background:status==='complete'?C.green:status==='planned'?tc:C.border}}/>
+          <span style={{fontSize:11,color:status==='complete'?C.green:status==='planned'?tc:C.textMuted}}>
+            {status==='complete'?'Complete':status==='planned'?`${content.length} item${content.length!==1?'s':''}`:isPast?'No record':'Not planned'}
+          </span>
+        </div>
+        {content.length>0&&<div style={{display:'flex',gap:3,flexWrap:'wrap'}}>{content.slice(0,5).map(b=><span key={b.id} style={{fontSize:13}}>{b.emoji||getCat(b.category)?.emoji}</span>)}{content.length>5&&<span style={{fontSize:10,color:C.textMuted}}>+{content.length-5}</span>}</div>}
+      </div>
+      {!isPast&&du>0&&du<=7&&status==='empty'&&<div style={{fontSize:10,color:C.red,fontWeight:500}}>{du}d away</div>}
+    </div>
+  );
+}
+
+// ── ASSEMBLY DETAIL ───────────────────────────────────────────────
+function AssemblyDetail({assembly,onUpdate,onAddBlock,onRemoveBlock,onMoveBlock,onEditDur,onEditName,onShowRunSheet,onCopyPrev,onMarkComplete,recentActivities,term,readOnly}){
+  const[showPanel,setShowPanel]=useState(!readOnly);
+  const[editTime,setEditTime]=useState(false);
+  const[lS,setLS]=useState(assembly.startTime);
+  const[lE,setLE]=useState(assembly.endTime);
+  const avail=t2m(assembly.endTime)-t2m(assembly.startTime);
+  const total=(assembly.blocks||[]).reduce((s,b)=>s+b.duration,0);
+  const over=total>avail;
+  const times=getBlockTimes(assembly.blocks||[],assembly.startTime);
+  const tc=term?.color||C.accent;
+  return(
+    <div className="in">
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',flexWrap:'wrap',gap:14,marginBottom:20}}>
+        <div>
+          <div style={{fontSize:11,color:tc,fontWeight:600,letterSpacing:0.8,marginBottom:4}}>{term?.name} - WEEK {assembly.week}</div>
+          <h1 style={{fontSize:21,fontWeight:600,color:C.text,marginBottom:3}}>{assembly.theme||'Friday Assembly'}</h1>
+          <div style={{color:C.textMuted,fontSize:13}}>{fmtLong(assembly.dateStr)}</div>
+        </div>
+        {!readOnly&&<div style={{display:'flex',gap:7,flexWrap:'wrap'}}>
+          <button className="btn" onClick={onCopyPrev} style={{padding:'8px 13px',background:C.bgSoft,border:`1.5px solid ${C.border}`,borderRadius:7,color:C.textMid,fontSize:12}}>Copy Prev</button>
+          <button className="btn" onClick={onShowRunSheet} style={{padding:'8px 13px',background:C.bgSoft,border:`1.5px solid ${C.border}`,borderRadius:7,color:C.textMid,fontSize:12}}>Run Sheet</button>
+          <button className="btn" onClick={onMarkComplete} style={{padding:'8px 13px',background:assembly.status==='complete'?C.greenBg:C.bgSoft,border:`1.5px solid ${assembly.status==='complete'?C.green:C.border}`,borderRadius:7,color:assembly.status==='complete'?C.green:C.textMid,fontSize:12,fontWeight:assembly.status==='complete'?600:400}}>
+            {assembly.status==='complete'?'✅ Done':'Mark Done'}
+          </button>
+          <button className="btn" onClick={()=>setShowPanel(!showPanel)} style={{padding:'8px 14px',background:showPanel?C.text:C.bgSoft,border:`1.5px solid ${showPanel?C.text:C.border}`,borderRadius:7,color:showPanel?'#fff':C.text,fontSize:12,fontWeight:600}}>
+            {showPanel?'Close Panel':'+ Add Activity'}
+          </button>
+        </div>}
+        {readOnly&&<button className="btn" onClick={onShowRunSheet} style={{padding:'8px 13px',background:C.bgSoft,border:`1.5px solid ${C.border}`,borderRadius:7,color:C.textMid,fontSize:12}}>View Run Sheet</button>}
+      </div>
+
+      <div style={{display:'grid',gridTemplateColumns:showPanel&&!readOnly?'1fr 350px':'1fr',gap:20,alignItems:'start'}}>
+        <div>
+          <div style={{background:C.bgCard,borderRadius:10,padding:14,marginBottom:11,border:`1.5px solid ${C.border}`,display:'flex',flexWrap:'wrap',gap:16,alignItems:'center',justifyContent:'space-between',boxShadow:C.shadow}}>
+            <div style={{display:'flex',alignItems:'center',gap:16}}>
+              {editTime&&!readOnly?(<>
+                <div><div style={{fontSize:10,color:C.textMuted,letterSpacing:0.8,marginBottom:3}}>START</div><input type="time" value={lS} onChange={e=>setLS(e.target.value)} style={{fontSize:16,fontWeight:600,width:108}}/></div>
+                <span style={{color:C.textMuted}}>to</span>
+                <div><div style={{fontSize:10,color:C.textMuted,letterSpacing:0.8,marginBottom:3}}>END</div><input type="time" value={lE} onChange={e=>setLE(e.target.value)} style={{fontSize:16,fontWeight:600,width:108}}/></div>
+              </>):(<>
+                {[['START',assembly.startTime],['END',assembly.endTime]].map(([l,v],i)=>(
+                  <span key={l} style={{display:'flex',alignItems:'center',gap:16}}>
+                    {i>0&&<span style={{color:C.textMuted}}>to</span>}
+                    <div><div style={{fontSize:10,color:C.textMuted,letterSpacing:0.8,marginBottom:2}}>{l}</div><div style={{fontSize:19,fontWeight:700,color:C.text,fontFamily:'monospace'}}>{v}</div></div>
+                  </span>
+                ))}
+              </>)}
+            </div>
+            <div style={{display:'flex',alignItems:'center',gap:14}}>
+              <div><div style={{fontSize:10,color:C.textMuted,letterSpacing:0.8,marginBottom:2}}>TOTAL USED</div><div style={{fontSize:19,fontWeight:700,color:over?C.red:C.text}}>{total}<span style={{fontSize:12,color:C.textMuted}}>/{avail}m</span></div></div>
+              {!readOnly&&(editTime?
+                <button className="btn" onClick={()=>{onUpdate({startTime:lS,endTime:lE});setEditTime(false);}} style={{padding:'7px 13px',background:C.text,borderRadius:7,color:'#fff',fontWeight:600,fontSize:12}}>Save</button>
+                :<button className="btn" onClick={()=>setEditTime(true)} style={{padding:'7px 13px',background:C.bgSoft,border:`1px solid ${C.border}`,borderRadius:7,color:C.textMid,fontSize:12}}>Edit Time</button>
+              )}
+            </div>
+          </div>
+          <div style={{background:C.border,borderRadius:3,height:4,marginBottom:over?10:13,overflow:'hidden'}}>
+            <div style={{height:'100%',width:`${Math.min(100,(total/avail)*100)}%`,background:over?C.red:tc,borderRadius:3,transition:'width 0.3s'}}/>
+          </div>
+          {over&&<div style={{background:C.redBg,border:`1px solid ${C.red}33`,borderRadius:7,padding:'9px 13px',marginBottom:11,color:C.red,fontSize:13}}>Over by {total-avail} min - trim something</div>}
+
+          <div style={{display:'flex',flexDirection:'column',gap:6}}>
+            {(assembly.blocks||[]).map((block,i)=>(
+              <BlockRow key={block.id} block={block} time={times[i]} readOnly={readOnly}
+                onRemove={()=>onRemoveBlock(block.id)}
+                onMoveUp={()=>onMoveBlock(block.id,-1)} onMoveDown={()=>onMoveBlock(block.id,1)}
+                onEditDur={v=>onEditDur(block.id,v)} onEditName={v=>onEditName(block.id,v)} termColor={tc}/>
+            ))}
+          </div>
+
+          {!readOnly&&<div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:11,marginTop:16}}>
+            <div style={{background:C.bgCard,borderRadius:10,padding:14,border:`1.5px solid ${C.border}`,boxShadow:C.shadow}}>
+              <div style={{fontSize:11,color:C.textMuted,marginBottom:7,fontWeight:600,letterSpacing:0.5}}>NOTES</div>
+              <textarea rows={4} value={assembly.notes||''} onChange={e=>onUpdate({notes:e.target.value})} placeholder="AV requirements, reminders..." style={{resize:'none',lineHeight:1.6,width:'100%'}}/>
+            </div>
+            <div style={{background:C.bgCard,borderRadius:10,padding:14,border:`1.5px solid ${C.border}`,boxShadow:C.shadow,display:'flex',flexDirection:'column',gap:9}}>
+              <div style={{fontSize:11,color:C.textMuted,fontWeight:600,letterSpacing:0.5}}>DETAILS</div>
+              <div><div style={{fontSize:11,color:C.textMuted,marginBottom:4}}>Theme / Title</div><input value={assembly.theme||''} onChange={e=>onUpdate({theme:e.target.value})} placeholder="e.g. Sports Week"/></div>
+              <div><div style={{fontSize:11,color:C.textMuted,marginBottom:4}}>Booked by</div><input value={assembly.bookedBy||''} onChange={e=>onUpdate({bookedBy:e.target.value})} placeholder="e.g. Harry"/></div>
+            </div>
+          </div>}
+        </div>
+        {showPanel&&!readOnly&&<AddPanel onAdd={onAddBlock} recent={recentActivities}/>}
+      </div>
+    </div>
+  );
+}
+
+function BlockRow({block,time,onRemove,onMoveUp,onMoveDown,onEditDur,onEditName,termColor,readOnly}){
+  const[editDur,setEditDur]=useState(false);
+  const[durVal,setDurVal]=useState(block.duration);
+  const[editName,setEditName]=useState(false);
+  const[nameVal,setNameVal]=useState(block.name);
+  const cat=getCat(block.category);
+  const isBuffer=block.type==='buffer';
+  const canEdit=!isBuffer&&!readOnly;
+  useEffect(()=>{setDurVal(block.duration);setNameVal(block.name);},[block.duration,block.name]);
+  const commitDur=()=>{onEditDur(Math.max(1,Math.min(60,parseInt(durVal)||block.duration)));setEditDur(false);};
+  const commitName=()=>{if(nameVal.trim())onEditName(nameVal.trim());setEditName(false);};
+  const borderCol=cat?.color||termColor;
+  return(
+    <div style={{background:isBuffer?C.bgSoft:C.bgCard,borderRadius:9,padding:'10px 13px',border:`1.5px solid ${C.border}`,borderLeft:`3px solid ${borderCol}`,display:'flex',alignItems:'center',gap:11,boxShadow:isBuffer?'none':C.shadow,opacity:isBuffer?0.7:1}}>
+      <span style={{fontSize:18,flexShrink:0}}>{block.emoji||cat?.emoji||'✨'}</span>
+      <div style={{flex:1,minWidth:0}}>
+        {editName?(
+          <input value={nameVal} onChange={e=>setNameVal(e.target.value)} onBlur={commitName} onKeyDown={e=>e.key==='Enter'&&commitName()} autoFocus style={{fontSize:14,fontWeight:500,width:'100%',marginBottom:2}}/>
+        ):(
+          <div onClick={()=>canEdit&&setEditName(true)} style={{fontSize:14,fontWeight:500,color:C.text,marginBottom:2,cursor:canEdit?'pointer':'default',overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>
+            {block.name}
+            {block.type==='deputy'&&<span style={{marginLeft:8,fontSize:10,background:C.bgSoft,color:C.textMuted,padding:'1px 6px',borderRadius:4,border:`1px solid ${C.border}`}}>Deputy</span>}
+          </div>
+        )}
+        <div style={{fontSize:11,color:C.textMuted,fontFamily:'monospace'}}>{time?.start} - {time?.end}</div>
+      </div>
+      {canEdit&&(editDur?(
+        <input type="number" value={durVal} min={1} max={60} autoFocus onChange={e=>setDurVal(e.target.value)} onBlur={commitDur} onKeyDown={e=>e.key==='Enter'&&commitDur()} style={{width:55,fontSize:15,fontWeight:700,textAlign:'center'}}/>
+      ):(
+        <div onClick={()=>setEditDur(true)} title="Click to edit duration" style={{display:'flex',alignItems:'baseline',gap:2,cursor:'pointer',padding:'5px 9px',borderRadius:6,border:`1.5px solid ${C.border}`,background:C.bgSoft,userSelect:'none',flexShrink:0}}>
+          <span style={{fontSize:15,fontWeight:700,color:C.text}}>{block.duration}</span>
+          <span style={{fontSize:11,color:C.textMuted}}>m</span>
+        </div>
+      ))}
+      {(isBuffer||readOnly)&&<div style={{padding:'5px 9px',fontSize:15,fontWeight:600,color:C.textMuted,flexShrink:0}}>{block.duration}m</div>}
+      {block.type==='activity'&&!readOnly&&(
+        <div style={{display:'flex',flexDirection:'column',gap:0,flexShrink:0}}>
+          <button className="btn" onClick={onMoveUp} style={{background:'none',fontSize:10,color:C.textMuted,padding:'2px 5px'}}>▲</button>
+          <button className="btn" onClick={onMoveDown} style={{background:'none',fontSize:10,color:C.textMuted,padding:'2px 5px'}}>▼</button>
+        </div>
+      )}
+      {canEdit&&<button className="btn" onClick={onRemove} style={{background:'none',color:C.textMuted,fontSize:17,padding:'3px 5px',flexShrink:0,lineHeight:1}}>x</button>}
+    </div>
+  );
+}
+
+// ── ADD PANEL ─────────────────────────────────────────────────────
+function AddPanel({onAdd,recent}){
+  const[tab,setTab]=useState('custom');
+  const[name,setName]=useState('');
+  const[duration,setDuration]=useState(5);
+  const[category,setCategory]=useState('other');
+  const[emoji,setEmoji]=useState('✨');
+  const nameRef=useRef();
+  const cat=getCat(category);
+  useEffect(()=>{if(cat)setEmoji(cat.emoji);},[category]);
+  const handleAdd=()=>{if(!name.trim()){nameRef.current?.focus();return;}onAdd({name:name.trim(),duration,category,emoji});setName('');setDuration(5);};
+  const QUICK=[
+    {name:'Kill (Basketball)',duration:10,category:'sport',emoji:'🏀'},
+    {name:'Penalty Shootout',duration:10,category:'sport',emoji:'⚽'},
+    {name:'Group Meditation',duration:5,category:'wellbeing',emoji:'🧘'},
+    {name:'Trivia Blitz',duration:12,category:'game',emoji:'🧠'},
+    {name:'Kahoot Challenge',duration:10,category:'game',emoji:'📱'},
+    {name:'Student Presentations',duration:10,category:'academic',emoji:'📖'},
+    {name:'Live Music Performance',duration:8,category:'co_curricular',emoji:'🎵'},
+    {name:'Drama Skit',duration:10,category:'co_curricular',emoji:'🎭'},
+    {name:'Sports Highlights Reel',duration:5,category:'sport',emoji:'📺'},
+    {name:'House Competition',duration:12,category:'house',emoji:'🏆'},
+    {name:'Captains Address',duration:5,category:'captains',emoji:'🎖️'},
+    {name:'Year Group Notices',duration:5,category:'announcement',emoji:'📢'},
+  ];
+  return(
+    <div className="up" style={{background:C.bgCard,borderRadius:12,border:`1.5px solid ${C.border}`,boxShadow:C.shadowMd,position:'sticky',top:110,maxHeight:'calc(100vh-125px)',overflowY:'auto'}}>
+      <div style={{display:'flex',borderBottom:`1px solid ${C.border}`}}>
+        {[['custom','Custom'],['recent','Recent'],['quick','Quick Add']].map(([t,l])=>(
+          <button key={t} className="btn" onClick={()=>setTab(t)} style={{flex:1,padding:'12px 4px',fontSize:12,fontWeight:tab===t?600:400,color:tab===t?C.text:C.textMuted,borderBottom:tab===t?`2px solid ${C.text}`:'2px solid transparent',background:'transparent',borderRadius:0}}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <div style={{padding:16}}>
+        {tab==='custom'&&(
+          <div style={{display:'flex',flexDirection:'column',gap:11}}>
+            <div>
+              <div style={{fontSize:11,color:C.textMuted,marginBottom:4,fontWeight:600,letterSpacing:0.4}}>ACTIVITY NAME</div>
+              <input ref={nameRef} value={name} onChange={e=>setName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&handleAdd()} placeholder="What's happening?" style={{fontSize:14,fontWeight:500}} autoFocus/>
+            </div>
+            <div>
+              <div style={{fontSize:11,color:C.textMuted,marginBottom:4,fontWeight:600,letterSpacing:0.4}}>CATEGORY</div>
+              <select value={category} onChange={e=>setCategory(e.target.value)}>
+                <optgroup label="Peer Leadership Teams">{PLTS.map(c=><option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}</optgroup>
+                <optgroup label="Other">{OTHER_CATS.map(c=><option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}</optgroup>
+              </select>
+            </div>
+            {cat&&<div style={{display:'flex',alignItems:'center',gap:8,padding:'8px 11px',background:cat.bg,borderRadius:7,border:`1px solid ${cat.color}25`}}><span style={{fontSize:16}}>{cat.emoji}</span><span style={{fontSize:12,color:cat.color,fontWeight:600}}>{cat.name}</span></div>}
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:9}}>
+              <div>
+                <div style={{fontSize:11,color:C.textMuted,marginBottom:4,fontWeight:600,letterSpacing:0.4}}>DURATION (min)</div>
+                <input type="number" value={duration} onChange={e=>setDuration(Math.max(1,parseInt(e.target.value)||1))} min={1} max={60} style={{fontWeight:700,textAlign:'center'}}/>
+              </div>
+              <div>
+                <div style={{fontSize:11,color:C.textMuted,marginBottom:4,fontWeight:600,letterSpacing:0.4}}>EMOJI</div>
+                <input value={emoji} onChange={e=>setEmoji(e.target.value)} style={{fontSize:18,textAlign:'center'}} maxLength={2}/>
+              </div>
+            </div>
+            <button className="btn" onClick={handleAdd} style={{padding:'11px',background:C.text,borderRadius:8,color:'#fff',fontWeight:600,fontSize:14}}>+ Add to Assembly</button>
+          </div>
+        )}
+        {tab==='recent'&&(
+          <div>
+            <div style={{fontSize:12,color:C.textMuted,marginBottom:11}}>Recently added activities</div>
+            {recent.length===0?(
+              <div style={{padding:'24px 14px',textAlign:'center',color:C.textMuted,fontSize:13}}>Add something in Custom to see it here.</div>
+            ):(
+              <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                {recent.map((r,i)=>{const rc=getCat(r.category);return(
+                  <div key={i} className="prow" onClick={()=>onAdd({...r})} style={{background:C.bgSoft,borderRadius:8,padding:'10px 12px',border:`1.5px solid ${C.border}`,display:'flex',alignItems:'center',gap:10}}>
+                    <span style={{fontSize:17,flexShrink:0}}>{r.emoji}</span>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{fontSize:13,fontWeight:500,color:C.text,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{r.name}</div>
+                      <span style={{fontSize:10,background:rc?.bg,color:rc?.color,padding:'1px 6px',borderRadius:4,fontWeight:600,display:'inline-block',marginTop:2}}>{rc?.emoji} {rc?.name}</span>
+                    </div>
+                    <span style={{fontSize:12,color:C.textMuted,fontWeight:700,flexShrink:0}}>{r.duration}m</span>
+                  </div>
+                );})}
+              </div>
+            )}
+          </div>
+        )}
+        {tab==='quick'&&(
+          <div style={{display:'flex',flexDirection:'column',gap:6}}>
+            {QUICK.map((p,i)=>{const pc=getCat(p.category);return(
+              <div key={i} className="prow" onClick={()=>onAdd({...p})} style={{background:C.bgSoft,borderRadius:8,padding:'10px 12px',border:`1.5px solid ${C.border}`,display:'flex',alignItems:'center',gap:10}}>
+                <span style={{fontSize:17,flexShrink:0}}>{p.emoji}</span>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:13,fontWeight:500,color:C.text,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{p.name}</div>
+                  {pc&&<span style={{fontSize:10,background:pc.bg,color:pc.color,padding:'1px 6px',borderRadius:4,fontWeight:600,display:'inline-block',marginTop:2}}>{pc.emoji} {pc.name}</span>}
+                </div>
+                <span style={{fontSize:12,color:C.textMuted,fontWeight:700,flexShrink:0}}>{p.duration}m</span>
+              </div>
+            );})}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── PLT OVERVIEW ──────────────────────────────────────────────────
+function PLTOverview({assemblies,fridays,onAddToDate,readOnly}){
+  const[expandedPlt,setExpandedPlt]=useState(null);
+  const[suggDate,setSuggDate]=useState('');
+  const pltCounts={};PLTS.forEach(p=>{pltCounts[p.id]=0;});
+  Object.values(assemblies).forEach(asm=>{(asm?.blocks||[]).forEach(b=>{if(pltCounts[b.category]!==undefined)pltCounts[b.category]++;});});
+  const ranked=[...PLTS].sort((a,b)=>(pltCounts[b.id]||0)-(pltCounts[a.id]||0));
+  const maxCount=Math.max(...Object.values(pltCounts),1);
+  const today=new Date();today.setHours(0,0,0,0);
+  const upcoming=fridays.filter(f=>new Date(f.dateStr+'T00:00:00')>=today).slice(0,10);
+  const getPltDates=id=>{const ds=[];[...fridays].reverse().forEach(f=>{const a=assemblies[f.dateStr];if(a?.blocks?.some(b=>b.category===id))ds.push(f.dateStr);});return ds.slice(0,4);};
+  return(
+    <div className="in">
+      <div style={{marginBottom:22}}>
+        <h1 style={{fontSize:22,fontWeight:600,color:C.text,marginBottom:4}}>PLT Overview</h1>
+        <p style={{color:C.textMuted,fontSize:13}}>Track which Peer Leadership Teams have presented and see what is overdue.</p>
+      </div>
+      <div style={{background:C.bgCard,borderRadius:12,padding:20,border:`1.5px solid ${C.border}`,marginBottom:20,boxShadow:C.shadow}}>
+        <div style={{fontSize:12,fontWeight:600,color:C.text,marginBottom:14,letterSpacing:0.3}}>Presentation Rankings - Most to Least</div>
+        <div style={{display:'flex',flexDirection:'column',gap:8}}>
+          {ranked.map((plt,i)=>{
+            const count=pltCounts[plt.id]||0,pct=maxCount?(count/maxCount)*100:0,dates=getPltDates(plt.id);
+            return(
+              <div key={plt.id} style={{display:'flex',alignItems:'center',gap:10}}>
+                <div style={{width:18,fontSize:11,color:C.textMuted,textAlign:'right',flexShrink:0}}>#{i+1}</div>
+                <span style={{fontSize:15,flexShrink:0}}>{plt.emoji}</span>
+                <div style={{fontSize:12,fontWeight:500,color:C.text,width:148,flexShrink:0}}>{plt.name}</div>
+                <div style={{flex:1,background:C.bg,borderRadius:3,height:12,overflow:'hidden'}}>
+                  <div style={{height:'100%',width:`${pct}%`,background:plt.color,borderRadius:3,transition:'width 0.5s'}}/>
+                </div>
+                <div style={{width:24,fontSize:13,fontWeight:700,color:plt.color,textAlign:'right',flexShrink:0}}>{count}</div>
+                {count===0&&<span style={{fontSize:10,color:C.red,background:C.redBg,padding:'1px 6px',borderRadius:4,fontWeight:600,flexShrink:0}}>NONE</span>}
+                {count>0&&count<=1&&<span style={{fontSize:10,color:'#c07020',background:'#fdf3e8',padding:'1px 6px',borderRadius:4,fontWeight:600,flexShrink:0}}>LOW</span>}
+                {dates[0]&&<span style={{fontSize:10,color:C.textMuted,flexShrink:0,minWidth:80}}>Last: {fmtShort(dates[0])}</span>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(310px,1fr))',gap:13}}>
+        {ranked.map(plt=>{
+          const count=pltCounts[plt.id]||0,dates=getPltDates(plt.id),sugs=PLT_SUGGESTIONS[plt.id]||[],isExp=expandedPlt===plt.id;
+          return(
+            <div key={plt.id} style={{background:C.bgCard,borderRadius:12,border:`1.5px solid ${C.border}`,boxShadow:C.shadow,overflow:'hidden'}}>
+              <div style={{background:plt.bg,padding:'14px 16px',borderBottom:`1px solid ${plt.color}18`}}>
+                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+                  <div style={{display:'flex',alignItems:'center',gap:9}}>
+                    <span style={{fontSize:20}}>{plt.emoji}</span>
+                    <div><div style={{fontSize:14,fontWeight:600,color:plt.color}}>{plt.name}</div><div style={{fontSize:11,color:C.textMuted}}>Peer Leadership Team</div></div>
+                  </div>
+                  <div style={{textAlign:'right'}}><div style={{fontSize:20,fontWeight:700,color:plt.color}}>{count}</div><div style={{fontSize:10,color:C.textMuted}}>session{count!==1?'s':''}</div></div>
+                </div>
+              </div>
+              <div style={{padding:'13px 16px'}}>
+                {dates.length>0?(<div style={{fontSize:12,color:C.textMuted,marginBottom:9}}>Last: <strong style={{color:C.text}}>{fmtShort(dates[0])}</strong></div>)
+                  :(<div style={{fontSize:12,color:C.red,marginBottom:9,fontWeight:500}}>No sessions recorded yet</div>)}
+                <button className="btn" onClick={()=>setExpandedPlt(isExp?null:plt.id)} style={{width:'100%',padding:'8px',background:C.bgSoft,border:`1.5px solid ${C.border}`,borderRadius:7,color:C.text,fontSize:12,fontWeight:500,display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+                  <span>{sugs.length} ideas to delegate</span><span style={{color:C.textMuted}}>{isExp?'▲':'▼'}</span>
+                </button>
+                {isExp&&(
+                  <div className="up" style={{marginTop:9,display:'flex',flexDirection:'column',gap:7}}>
+                    {sugs.map((sug,si)=>(
+                      <div key={si} style={{background:plt.bg,borderRadius:8,padding:'11px 12px',border:`1px solid ${plt.color}20`}}>
+                        <div style={{fontSize:13,fontWeight:600,color:C.text,marginBottom:2}}>{plt.emoji} {sug.name}</div>
+                        <div style={{fontSize:11,color:C.textMuted,lineHeight:1.5,marginBottom:8}}>{sug.desc}</div>
+                        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6}}>
+                          <span style={{fontSize:11,color:plt.color,fontWeight:600}}>{sug.dur} min</span>
+                          {!readOnly&&<div style={{display:'flex',gap:6,alignItems:'center'}}>
+                            <select value={suggDate} onChange={e=>setSuggDate(e.target.value)} style={{fontSize:11,width:'auto'}}>
+                              <option value="">Pick date...</option>
+                              {upcoming.map(f=><option key={f.dateStr} value={f.dateStr}>{f.termName} Wk {f.week} - {fmtShort(f.dateStr)}</option>)}
+                            </select>
+                            <button className="btn" onClick={()=>{if(!suggDate)return;onAddToDate(suggDate,{name:sug.name,duration:sug.dur,category:plt.id,emoji:plt.emoji});}} style={{padding:'5px 11px',background:plt.color,borderRadius:6,color:'#fff',fontWeight:600,fontSize:11,flexShrink:0}}>Add</button>
+                          </div>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── INTERNATIONAL DAYS ────────────────────────────────────────────
+function IntlDaysTab({assemblies,fridays,onAddToDate,readOnly}){
+  const[filterPlt,setFilterPlt]=useState('all');
+  const[view,setView]=useState('calendar');
+  const today=new Date();today.setHours(0,0,0,0);
+  const upcoming=fridays.filter(f=>new Date(f.dateStr+'T00:00:00')>=today).slice(0,10);
+  const sortedDays=[...INTL_DAYS].sort((a,b)=>a.date.localeCompare(b.date));
+  const filtered=filterPlt==='all'?sortedDays:sortedDays.filter(d=>d.plt===filterPlt);
+  const byMonth={};
+  filtered.forEach(d=>{
+    const m=new Date(d.date+'T12:00:00').toLocaleDateString('en-AU',{month:'long',year:'numeric'});
+    if(!byMonth[m])byMonth[m]=[];
+    byMonth[m].push(d);
+  });
+  const sortedCampaigns=[...CAMPAIGNS].map(c=>({...c,du:daysUntil(c.date)})).sort((a,b)=>a.du-b.du);
+  return(
+    <div className="in">
+      <div style={{marginBottom:20}}>
+        <h1 style={{fontSize:22,fontWeight:600,color:C.text,marginBottom:4}}>International Days & Campaigns</h1>
+        <p style={{color:C.textMuted,fontSize:13}}>Important dates linked to PLTs, plus countdowns to major Australian campaigns.</p>
+      </div>
+      <div style={{display:'flex',gap:0,marginBottom:20,background:C.bgSoft,borderRadius:9,padding:3,width:'fit-content',border:`1.5px solid ${C.border}`}}>
+        {[['calendar','International Days'],['campaigns','Campaigns & Fundraisers']].map(([v,l])=>(
+          <button key={v} className="btn" onClick={()=>setView(v)} style={{padding:'8px 16px',fontSize:13,fontWeight:view===v?600:400,color:view===v?C.text:C.textMuted,background:view===v?C.bgCard:'transparent',borderRadius:7,border:view===v?`1px solid ${C.border}`:'none',boxShadow:view===v?C.shadow:'none'}}>
+            {l}
+          </button>
+        ))}
+      </div>
+      {view==='campaigns'?(
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(290px,1fr))',gap:12}}>
+          {sortedCampaigns.map(c=>{
+            const plt=getCat(c.plt);const past=c.du<0;
+            return(
+              <div key={c.name} style={{background:C.bgCard,borderRadius:12,border:`1.5px solid ${C.border}`,boxShadow:C.shadow,overflow:'hidden',opacity:past?0.6:1}}>
+                <div style={{background:plt?.bg||C.bgSoft,padding:'14px 16px',borderBottom:`1px solid ${C.border}`}}>
+                  <div style={{display:'flex',alignItems:'center',justifyContent:'space-between'}}>
+                    <div style={{display:'flex',alignItems:'center',gap:9}}>
+                      <span style={{fontSize:22}}>{c.emoji}</span>
+                      <div><div style={{fontSize:14,fontWeight:600,color:C.text}}>{c.name}</div><div style={{fontSize:11,color:C.textMuted}}>{fmtMonth(c.date)}</div></div>
+                    </div>
+                    <div style={{textAlign:'right'}}>
+                      {past?<div style={{fontSize:11,color:C.textMuted,background:C.bgSoft,padding:'3px 8px',borderRadius:5,border:`1px solid ${C.border}`}}>Past</div>
+                        :<div><div style={{fontSize:20,fontWeight:700,color:c.du===0?C.red:c.du<=14?'#c07020':C.text}}>{c.du===0?'Today':c.du}</div>{c.du>0&&<div style={{fontSize:10,color:C.textMuted}}>days away</div>}</div>}
+                    </div>
+                  </div>
+                </div>
+                <div style={{padding:'12px 16px'}}>
+                  <p style={{fontSize:12,color:C.textMid,lineHeight:1.6,marginBottom:10}}>{c.desc}</p>
+                  <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8}}>
+                    <span style={{fontSize:11,background:plt?.bg,color:plt?.color,padding:'2px 8px',borderRadius:4,fontWeight:600}}>{plt?.emoji} {plt?.name}</span>
+                    {!past&&!readOnly&&(
+                      <select onChange={e=>e.target.value&&onAddToDate(e.target.value,{name:c.name,duration:10,category:c.plt,emoji:c.emoji})} style={{fontSize:11,width:'auto'}}>
+                        <option value="">Add to assembly...</option>
+                        {upcoming.map(f=><option key={f.dateStr} value={f.dateStr}>{f.termName} Wk {f.week} - {fmtShort(f.dateStr)}</option>)}
+                      </select>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ):(
+        <div>
+          <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:18}}>
+            <button className="btn" onClick={()=>setFilterPlt('all')} style={{padding:'5px 12px',fontSize:12,borderRadius:20,border:`1.5px solid ${filterPlt==='all'?C.text:C.border}`,background:filterPlt==='all'?C.text:C.bgCard,color:filterPlt==='all'?'#fff':C.textMuted,fontWeight:filterPlt==='all'?600:400}}>
+              All ({sortedDays.length})
+            </button>
+            {PLTS.map(plt=>{
+              const count=sortedDays.filter(d=>d.plt===plt.id).length;
+              if(!count)return null;
+              const active=filterPlt===plt.id;
+              return(
+                <button key={plt.id} className="btn" onClick={()=>setFilterPlt(active?'all':plt.id)} style={{padding:'5px 12px',fontSize:12,borderRadius:20,border:`1.5px solid ${active?plt.color:C.border}`,background:active?plt.bg:C.bgCard,color:active?plt.color:C.textMuted,fontWeight:active?600:400}}>
+                  {plt.emoji} {plt.name} ({count})
+                </button>
+              );
+            })}
+          </div>
+          {Object.entries(byMonth).map(([month,days])=>(
+            <div key={month} style={{marginBottom:22}}>
+              <div style={{fontSize:13,fontWeight:600,color:C.textMid,marginBottom:10,paddingBottom:6,borderBottom:`1px solid ${C.border}`,letterSpacing:0.3}}>{month}</div>
+              <div style={{display:'flex',flexDirection:'column',gap:7}}>
+                {days.map(day=>{
+                  const plt=getCat(day.plt);const du=daysUntil(day.date);const past=du<0;
+                  return(
+                    <div key={day.name+day.date} style={{background:C.bgCard,borderRadius:9,padding:'12px 15px',border:`1.5px solid ${C.border}`,display:'flex',alignItems:'center',gap:13,boxShadow:C.shadow,opacity:past?0.55:1}}>
+                      <span style={{fontSize:20,flexShrink:0}}>{day.emoji}</span>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:13,fontWeight:500,color:C.text,marginBottom:2}}>{day.name}</div>
+                        <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                          <span style={{fontSize:11,color:C.textMuted,fontFamily:'monospace'}}>{fmtMonth(day.date)}</span>
+                          {plt&&<span style={{fontSize:10,background:plt.bg,color:plt.color,padding:'1px 7px',borderRadius:4,fontWeight:600}}>{plt.emoji} {plt.name}</span>}
+                          {!past&&du<=14&&<span style={{fontSize:10,color:du===0?C.red:'#c07020',fontWeight:600,background:du===0?C.redBg:'#fdf3e8',padding:'1px 7px',borderRadius:4}}>{du===0?'TODAY':`${du}d`}</span>}
+                        </div>
+                        {day.desc&&<div style={{fontSize:11,color:C.textMuted,marginTop:4,lineHeight:1.5}}>{day.desc}</div>}
+                      </div>
+                      {!past&&!readOnly&&(
+                        <select onChange={e=>{if(e.target.value)onAddToDate(e.target.value,{name:day.name,duration:8,category:day.plt,emoji:day.emoji});e.target.value='';}} style={{fontSize:11,width:'auto',maxWidth:160,flexShrink:0}}>
+                          <option value="">Add to assembly...</option>
+                          {upcoming.map(f=><option key={f.dateStr} value={f.dateStr}>{f.termName} Wk {f.week} - {fmtShort(f.dateStr)}</option>)}
+                        </select>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── RUN SHEET ─────────────────────────────────────────────────────
+function RunSheet({assembly,term,onClose}){
+  const times=getBlockTimes(assembly.blocks||[],assembly.startTime);
+  const totalDur=(assembly.blocks||[]).reduce((s,b)=>s+b.duration,0);
+  return(
+    <div className="in" style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.5)',zIndex:500,display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
+      <div className="up" style={{background:'#fff',borderRadius:14,padding:32,maxWidth:540,width:'100%',maxHeight:'90vh',overflowY:'auto',color:'#111',fontFamily:"'DM Sans',sans-serif",boxShadow:'0 20px 60px rgba(0,0,0,0.18)'}}>
+        <div style={{textAlign:'center',marginBottom:16}}>
+          <div style={{fontSize:9,color:'#bbb',letterSpacing:2.5,marginBottom:5,fontWeight:600}}>KNOX GRAMMAR SCHOOL</div>
+          <div style={{fontSize:20,fontWeight:600,marginBottom:3}}>Assembly Run Sheet</div>
+          <div style={{fontSize:13,color:'#666',marginBottom:2}}>{fmtLong(assembly.dateStr)}</div>
+          <div style={{fontSize:12,color:'#999'}}>{term?.name} - Week {assembly.week} - {assembly.startTime} to {assembly.endTime}</div>
+          {assembly.theme&&<div style={{marginTop:4,fontSize:12,color:'#555',fontStyle:'italic'}}>"{assembly.theme}"</div>}
+        </div>
+        <div style={{borderTop:`2px solid #222`,marginBottom:16}}/>
+        <table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
+          <thead>
+            <tr style={{background:'#f5f5f3'}}>
+              {['TIME','ACTIVITY','MIN'].map((h,i)=><th key={h} style={{padding:'7px 11px',textAlign:i===2?'right':'left',fontSize:10,letterSpacing:1.3,color:'#aaa',fontWeight:700}}>{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {(assembly.blocks||[]).map((block,i)=>{const cat=getCat(block.category);return(
+              <tr key={block.id} style={{borderBottom:'1px solid #eee'}}>
+                <td style={{padding:'9px 11px',color:'#555',fontFamily:'monospace',fontSize:12}}>{times[i]?.start}</td>
+                <td style={{padding:'9px 11px'}}>
+                  <span style={{marginRight:7,fontSize:14}}>{block.emoji||cat?.emoji}</span>
+                  <strong style={{color:'#111'}}>{block.name}</strong>
+                  {cat&&block.type!=='buffer'&&<span style={{marginLeft:8,fontSize:10,color:cat.color,background:cat.bg,padding:'1px 6px',borderRadius:3,fontWeight:600}}>{cat.name}</span>}
+                </td>
+                <td style={{padding:'9px 11px',textAlign:'right',color:'#888'}}>{block.duration}</td>
+              </tr>
+            );})}
+            <tr style={{background:'#f5f5f3',fontWeight:700}}>
+              <td style={{padding:'9px 11px',fontFamily:'monospace',fontSize:12,color:'#111'}}>{assembly.endTime}</td>
+              <td style={{padding:'9px 11px',color:'#111'}}>Total</td>
+              <td style={{padding:'9px 11px',textAlign:'right',color:'#111'}}>{totalDur}</td>
+            </tr>
+          </tbody>
+        </table>
+        {assembly.notes&&<div style={{marginTop:13,padding:12,background:'#f9f8f5',borderRadius:7,border:'1px solid #eee'}}><div style={{fontSize:10,color:'#bbb',letterSpacing:1,marginBottom:4,fontWeight:700}}>NOTES</div><div style={{fontSize:13,color:'#555',lineHeight:1.7}}>{assembly.notes}</div></div>}
+        <div style={{marginTop:7,fontSize:10,color:'#ccc'}}>Knox Assembly Planner - Made by Harry & Shafin</div>
+        <div style={{display:'flex',gap:9,marginTop:15}}>
+          <button className="btn" onClick={()=>window.print()} style={{flex:1,padding:11,background:'#222',borderRadius:8,color:'#fff',fontWeight:600,fontSize:13}}>Print</button>
+          <button className="btn" onClick={onClose} style={{flex:1,padding:11,background:'#f0ece0',borderRadius:8,color:'#333',fontSize:13}}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+window.addEventListener('load', function() { ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App)); });
+  </script>
+</body>
+</html>
